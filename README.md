@@ -1,137 +1,139 @@
-# CUFE Campus WiFi Auto-Login
+# CUFE 校园网自动登录
 
-[中文文档](README_CN.md)
+[English](README_EN.md)
 
-A deterministic solution to the trivial yet irritatingly persistent problem of Dr.COM ePortal authentication timeouts on CUFE campus network.
+一个针对中央财经大学校园网 Dr.COM ePortal 认证超时问题的确定性解决方案。
 
-## Motivation
+## 动机
 
-The opportunity cost of manually re-authenticating campus network access is non-negligible. For remote server administration, authentication failures constitute a single point of failure with potentially catastrophic consequences (i.e., physical intervention required). This utility minimizes such externalities through automated monitoring and re-authentication.
+手动重新认证校园网接入的机会成本不可忽视。对于远程服务器管理而言，认证失败构成单点故障，可能导致灾难性后果（即需要物理介入）。本工具通过自动化监控与重认证机制，最小化此类外部性。
 
-## Technical Specifications
+## 技术规格
 
-- **Authentication Protocol**: Dr.COM ePortal Web Portal (HTTP GET-based)
-- **Supported Platforms**: macOS (launchd), Linux (systemd)
-- **Dependencies**: Python ≥3.7, `requests`
-- **Resource Overhead**: Minimal (background daemon, ~15s polling interval)
+- **认证协议**：Dr.COM ePortal Web Portal（基于 HTTP GET）
+- **支持平台**：macOS (launchd)、Linux (systemd)
+- **依赖**：Python ≥3.7，`requests`
+- **资源开销**：极低（后台守护进程，约 15 秒轮询间隔）
 
-## Deployment
+## 部署
 
-### Prerequisites
+### 前置条件
 
 ```bash
 pip3 install -r requirements.txt
 ```
 
-### Configuration
+### 配置
 
 ```bash
 cp config.example.py config.py
 ```
 
-Edit `config.py` with your credentials:
+编辑 `config.py`，填入你的凭据：
 
 ```python
-USERNAME = "your_student_id"
-PASSWORD = "your_password"
-DRCOM_HOST = "10.13.13.2"  # Adjust if necessary
+USERNAME = "你的学号"
+PASSWORD = "你的密码"
+DRCOM_HOST = "10.13.13.2"  # 根据实际情况调整
 DRCOM_PORT = 801
 ```
 
-Alternatively, environment variables `CAMPUS_USERNAME` and `CAMPUS_PASSWORD` are supported.
+亦可通过环境变量 `CAMPUS_USERNAME` 和 `CAMPUS_PASSWORD` 配置。
 
-### Installation
+### 安装
 
-**Automated (Recommended)**:
+**自动安装（推荐）**：
 
 ```bash
 chmod +x install.sh
 ./install.sh
 ```
 
-The script handles dependency verification, configuration, and system service registration.
+脚本将自动处理依赖验证、配置引导及系统服务注册。
 
-**Manual**:
+**手动安装**：
 
 ```bash
-python3 autologin.py login    # Single authentication attempt
-python3 autologin.py status   # Network diagnostics
-python3 autologin.py monitor  # Persistent daemon mode
+python3 autologin.py login    # 单次登录
+python3 autologin.py status   # 网络诊断
+python3 autologin.py monitor  # 持久守护模式
 ```
 
-## Architecture
+## 架构
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                    Monitor Loop                          │
+│                      监控循环                            │
 │  ┌──────────┐    ┌──────────┐    ┌──────────────────┐  │
-│  │ Internet │───▶│ Offline? │───▶│ Portal Reachable?│  │
-│  │  Check   │ No │          │Yes │                  │  │
+│  │  外网    │───▶│  离线？  │───▶│  Portal 可达？   │  │
+│  │  检测    │ 否 │          │ 是 │                  │  │
 │  └──────────┘    └──────────┘    └────────┬─────────┘  │
 │       │                                    │            │
 │       ▼                                    ▼            │
 │  ┌──────────┐                      ┌──────────────┐    │
-│  │ Heartbeat│                      │  Re-Login    │    │
-│  │ (5 min)  │                      │ (Exp. Backoff)│    │
+│  │   心跳   │                      │   重新登录   │    │
+│  │ (5 分钟) │                      │ (指数退避)   │    │
 │  └──────────┘                      └──────────────┘    │
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Connectivity Verification**: Multiple endpoints (Xiaomi, Google, Apple, Microsoft, Baidu) are tested. Any single success indicates network availability, ensuring robustness against individual endpoint failures.
+**连通性验证**：测试多个端点（小米、Google、Apple、Microsoft、百度）。任一成功即判定网络可用，确保对单一端点故障的鲁棒性。
 
-**Retry Strategy**: Exponential backoff with jitter, capped at 60 seconds. Maximum 10 consecutive attempts before extended cooldown.
+**重试策略**：指数退避，上限 60 秒。连续失败 10 次后进入冷却期。
 
-**Heartbeat Mechanism**: Periodic re-authentication requests (default: 300s) prevent session expiration, as Dr.COM permits idempotent login operations.
+**心跳机制**：定期发送重认证请求（默认 300 秒），防止会话过期。Dr.COM 允许幂等登录操作。
 
-## Service Management
+## 服务管理
 
 ### macOS
 
 ```bash
-launchctl list | grep campus                                    # Status
-launchctl unload ~/Library/LaunchAgents/com.campus.autologin.plist  # Stop
-launchctl load ~/Library/LaunchAgents/com.campus.autologin.plist    # Start
-tail -f ~/Library/Logs/campus_autologin.log                     # Logs
+launchctl list | grep campus                                    # 状态
+launchctl unload ~/Library/LaunchAgents/com.campus.autologin.plist  # 停止
+launchctl load ~/Library/LaunchAgents/com.campus.autologin.plist    # 启动
+tail -f ~/Library/Logs/campus_autologin.log                     # 日志
 ```
 
 ### Linux
 
 ```bash
-systemctl --user status campus-autologin   # Status
-systemctl --user stop campus-autologin     # Stop
-systemctl --user start campus-autologin    # Start
-journalctl --user -u campus-autologin -f   # Logs
+systemctl --user status campus-autologin   # 状态
+systemctl --user stop campus-autologin     # 停止
+systemctl --user start campus-autologin    # 启动
+journalctl --user -u campus-autologin -f   # 日志
 ```
 
-## File Structure
+## 文件结构
 
 ```
 .
-├── autologin.py         # Core implementation
-├── config.example.py    # Configuration template
-├── config.py            # Local configuration (git-ignored)
-├── requirements.txt     # Python dependencies
-├── install.sh           # Cross-platform installation script
-├── uninstall.sh         # Removal script
-└── README.md
+├── autologin.py         # 核心实现
+├── config.example.py    # 配置模板
+├── config.py            # 本地配置（已纳入 .gitignore）
+├── requirements.txt     # Python 依赖
+├── install.sh           # 跨平台安装脚本
+├── uninstall.sh         # 卸载脚本
+├── README.md            # 英文文档
+└── README_CN.md         # 中文文档
 ```
 
-## Security Considerations
+## 安全注意事项
 
-- `config.py` is excluded from version control via `.gitignore`
-- Credentials may alternatively be supplied through environment variables
-- Recommended: `chmod 600 config.py`
+- `config.py` 已通过 `.gitignore` 排除在版本控制之外
+- 凭据亦可通过环境变量提供
+- 建议执行：`chmod 600 config.py`
 
-## Limitations
+## 局限性
 
-- Assumes HTTP-based Dr.COM ePortal; HTTPS variants may require modification
-- No support for CAPTCHA-protected portals
-- IPv6 authentication untested
+- 假定为基于 HTTP 的 Dr.COM ePortal；HTTPS 变体可能需要修改
+- 不支持带验证码的认证门户
+- IPv6 认证未经测试
 
-## License
+## 许可证
 
 MIT
 
 ---
 
-*"The first rule of optimization is: don't do it. The second rule (for experts only) is: don't do it yet. The third rule is: automate the tedious parts."*
+*"优化的第一法则：不要优化。第二法则（仅限专家）：现在还不要优化。第三法则：把繁琐的部分自动化。"*
+
